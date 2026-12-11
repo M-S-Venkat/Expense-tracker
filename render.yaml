@@ -1,0 +1,36 @@
+# Render blueprint: https://render.com/docs/blueprint-spec
+# Values marked "sync: false" are typed into the Render dashboard and never stored in this repository.
+services:
+  - type: web
+    name: spendly-api
+    runtime: node
+    region: singapore
+    plan: starter # the free plan sleeps when idle, which makes the first request very slow
+    buildCommand: npm ci --include=dev && npm run build -w @spendly/api
+    startCommand: cd services/api && node dist/release.js && node dist/main.js
+    healthCheckPath: /v1/health/ready
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: NODE_VERSION, value: '22' }
+      - { key: DATABASE_URL, sync: false } # Neon direct connection, used by the release step
+      - { key: DATABASE_URL_POOLED, sync: false } # Neon pooled connection, used by the server
+      - { key: JWT_ACCESS_SECRET, generateValue: true }
+      - { key: GOOGLE_CLIENT_ID, sync: false }
+      - { key: CORS_ORIGINS, sync: false } # the web app's address, e.g. https://spendly-web.onrender.com
+
+  - type: web
+    name: spendly-web
+    runtime: static
+    buildCommand: npm ci && cd apps/mobile && npx expo export --platform web
+    staticPublishPath: apps/mobile/dist
+    envVars:
+      - { key: EXPO_PUBLIC_API_URL, sync: false } # the API's address, e.g. https://spendly-api.onrender.com
+    headers:
+      # SQLite in the browser needs these two.
+      - { path: /*, name: Cross-Origin-Embedder-Policy, value: credentialless }
+      - { path: /*, name: Cross-Origin-Opener-Policy, value: same-origin }
+      - { path: /*, name: X-Content-Type-Options, value: nosniff }
+      - { path: /*, name: X-Frame-Options, value: DENY }
+      - { path: /*, name: Referrer-Policy, value: strict-origin-when-cross-origin }
+    routes:
+      - { type: rewrite, source: /*, destination: /index.html }
